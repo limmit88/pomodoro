@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pomodoro Timer</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: #111113;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Pretendard', 'Pretendard Variable', -apple-system, sans-serif;
+      padding: 24px 16px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #app {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+      width: 100%;
+      max-width: 380px;
+    }
+    .card {
+      background: #18181B;
+      border-radius: 32px;
+      padding: 32px 28px 28px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.35), 0 4px 12px rgba(0,0,0,0.2);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      width: 100%;
+    }
+    #dial-wrap {
+      position: relative;
+      cursor: grab;
+    }
+    #dial-wrap.running {
+      cursor: default;
+    }
+    #time-display {
+      font-size: 56px;
+      font-weight: 200;
+      color: #F7F7F8;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      transition: color 0.4s;
+      font-variant-numeric: tabular-nums;
+    }
+    #time-display.done { color: #E53E3E; }
+    #colon {
+      opacity: 0.5;
+      display: inline-block;
+    }
+    #colon.blink {
+      animation: blink 1s step-end infinite;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      background: #242428;
+      border-radius: 16px;
+      padding: 10px 14px;
+      width: 100%;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .btn-start {
+      flex: 0 0 auto;
+      padding: 10px 22px;
+      border-radius: 10px;
+      border: none;
+      background: #E53E3E;
+      color: #F7F7F8;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.2s;
+      letter-spacing: -0.01em;
+    }
+    .btn-start.paused { background: #3A3A3E; }
+    .btn-reset {
+      flex: 0 0 auto;
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: none;
+      background: #313135;
+      color: #A0A0AA;
+      font-size: 14px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      letter-spacing: -0.01em;
+    }
+    .min-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .min-label { font-size: 12px; color: #606068; }
+    #min-input {
+      width: 48px;
+      padding: 8px 6px;
+      border-radius: 8px;
+      border: none;
+      background: #313135;
+      color: #F7F7F8;
+      font-size: 16px;
+      font-weight: 500;
+      font-family: inherit;
+      text-align: center;
+      outline: none;
+      -moz-appearance: textfield;
+    }
+    #min-input::-webkit-inner-spin-button { -webkit-appearance: none; }
+    .presets {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .preset-btn {
+      padding: 5px 13px;
+      border-radius: 20px;
+      border: 1px solid #2E2E32;
+      background: transparent;
+      color: #606068;
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s;
+      letter-spacing: -0.01em;
+    }
+    .preset-btn.active {
+      border-color: #E53E3E;
+      background: rgba(229,62,62,0.15);
+      color: #E53E3E;
+    }
+    .hint {
+      margin-top: 20px;
+      font-size: 12px;
+      color: #606068;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+    }
+    .done-flash {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .done-circle {
+      background: rgba(229,62,62,0.9);
+      border-radius: 50%;
+      width: 100px;
+      height: 100px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 36px;
+      animation: doneFlash 0.6s ease forwards;
+    }
+    @keyframes blink { 50% { opacity: 0.15; } }
+    @keyframes doneFlash {
+      0% { opacity: 0; transform: scale(0.5); }
+      60% { opacity: 1; transform: scale(1.1); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    button:active { opacity: 0.75; transform: scale(0.97); }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="card">
+    <div id="dial-wrap">
+      <svg id="dial-svg" width="320" height="320" viewBox="0 0 320 320"></svg>
+      <div id="done-overlay" style="display:none" class="done-flash">
+        <div class="done-circle">✓</div>
+      </div>
+    </div>
+
+    <div id="time-display"><span id="mins-display">25</span><span id="colon">:</span><span id="secs-display">00</span></div>
+
+    <div class="controls">
+      <button class="btn-start" id="btn-start">시작</button>
+      <button class="btn-reset" id="btn-reset">리셋</button>
+      <div class="min-wrap">
+        <span class="min-label">분</span>
+        <input type="number" id="min-input" min="1" max="60" value="25" />
+      </div>
+    </div>
+
+    <div class="presets" id="presets"></div>
+  </div>
+  <p class="hint">다이얼을 드래그해서 시간 설정</p>
+</div>
+
+<script>
+  const PRESETS = [5, 10, 15, 20, 25, 30, 45, 60];
+  const MAX_MINS = 60;
+  const SIZE = 320, CX = 160, CY = 160, OUTER_R = 138, INNER_R = 52;
+
+  let totalSecs = 25 * 60;
+  let timeLeft = 25 * 60;
+  let running = false;
+  let done = false;
+  let dragging = false;
+  let intervalId = null;
+
+  const NS = 'http://www.w3.org/2000/svg';
+
+  function beep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.15, 0.3].forEach(delay => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.setValueAtTime(880, ctx.currentTime + delay);
+        osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + delay + 0.12);
+        gain.gain.setValueAtTime(0.35, ctx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.2);
+        osc.start(ctx.currentTime + delay);
+        osc.stop(ctx.currentTime + delay + 0.25);
+      });
+    } catch(e) {}
+  }
+
+  function toRad(deg) { return (deg - 90) * Math.PI / 180; }
+
+  function arcPath(startDeg, endDeg, outerR, innerR) {
+    if (Math.abs(endDeg - startDeg) >= 359.9) {
+      return `M ${CX} ${CY - outerR} A ${outerR} ${outerR} 0 1 1 ${CX - 0.01} ${CY - outerR} Z M ${CX} ${CY - innerR} A ${innerR} ${innerR} 0 1 0 ${CX - 0.01} ${CY - innerR} Z`;
+    }
+    const large = endDeg - startDeg > 180 ? 1 : 0;
+    const x1o = CX + outerR * Math.cos(toRad(startDeg));
+    const y1o = CY + outerR * Math.sin(toRad(startDeg));
+    const x2o = CX + outerR * Math.cos(toRad(endDeg));
+    const y2o = CY + outerR * Math.sin(toRad(endDeg));
+    const x1i = CX + innerR * Math.cos(toRad(endDeg));
+    const y1i = CY + innerR * Math.sin(toRad(endDeg));
+    const x2i = CX + innerR * Math.cos(toRad(startDeg));
+    const y2i = CY + innerR * Math.sin(toRad(startDeg));
+    return `M ${x1o} ${y1o} A ${outerR} ${outerR} 0 ${large} 1 ${x2o} ${y2o} L ${x1i} ${y1i} A ${innerR} ${innerR} 0 ${large} 0 ${x2i} ${y2i} Z`;
+  }
+
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    return el;
+  }
+
+  function buildDial() {
+    const svg = document.getElementById('dial-svg');
+    svg.innerHTML = '';
+
+    // Outer bezel
+    svg.appendChild(svgEl('circle', { cx: CX, cy: CY, r: OUTER_R + 36, fill: '#222226' }));
+    svg.appendChild(svgEl('circle', { cx: CX, cy: CY, r: OUTER_R + 34, fill: 'none', stroke: '#2E2E34', 'stroke-width': 1 }));
+    // Dial face
+    svg.appendChild(svgEl('circle', { cx: CX, cy: CY, r: OUTER_R + 2, fill: '#F5F5F7' }));
+
+    // Arcs
+    const elapsedFraction = 1 - timeLeft / totalSecs;
+    const sweepAngle = elapsedFraction * 360;
+
+    if (elapsedFraction > 0.001) {
+      svg.appendChild(svgEl('path', { d: arcPath(0, sweepAngle, OUTER_R, INNER_R), fill: '#E53E3E' }));
+    }
+    if (elapsedFraction < 0.999) {
+      svg.appendChild(svgEl('path', { d: arcPath(sweepAngle, 360, OUTER_R, INNER_R), fill: '#EBEBED' }));
+    }
+
+    // Tick marks
+    for (let i = 0; i <= 60; i += 5) {
+      const angle = (i / 60) * 360 - 90;
+      const rad = angle * Math.PI / 180;
+      const isMajor = i % 15 === 0;
+      const r1 = OUTER_R + 6;
+      const r2 = isMajor ? OUTER_R + 18 : OUTER_R + 12;
+      svg.appendChild(svgEl('line', {
+        x1: CX + r1 * Math.cos(rad), y1: CY + r1 * Math.sin(rad),
+        x2: CX + r2 * Math.cos(rad), y2: CY + r2 * Math.sin(rad),
+        stroke: isMajor ? '#666' : '#999',
+        'stroke-width': isMajor ? 2 : 1
+      }));
+      const lx = CX + (OUTER_R + 28) * Math.cos(rad);
+      const ly = CY + (OUTER_R + 28) * Math.sin(rad);
+      const txt = svgEl('text', {
+        x: lx, y: ly,
+        'text-anchor': 'middle', 'dominant-baseline': 'middle',
+        'font-size': isMajor ? 13 : 11,
+        'font-weight': isMajor ? 600 : 400,
+        fill: isMajor ? '#333' : '#555',
+        'font-family': "Pretendard, -apple-system, sans-serif"
+      });
+      txt.textContent = i === 0 ? '0' : i;
+      svg.appendChild(txt);
+    }
+
+    // Inner shadow ring
+    svg.appendChild(svgEl('circle', { cx: CX, cy: CY, r: INNER_R + 2, fill: 'none', stroke: 'rgba(0,0,0,0.15)', 'stroke-width': 4 }));
+    // Center hub
+    svg.appendChild(svgEl('circle', { cx: CX, cy: CY, r: INNER_R, fill: '#E8E8EA' }));
+    svg.appendChild(svgEl('circle', { cx: CX, cy: CY, r: INNER_R - 2, fill: 'none', stroke: 'rgba(0,0,0,0.1)', 'stroke-width': 2 }));
+
+    // Hand
+    const handAngle = elapsedFraction * 360;
+    const handRad = toRad(handAngle);
+    const handX = CX + (INNER_R - 4) * Math.cos(handRad);
+    const handY = CY + (INNER_R - 4) * Math.sin(handRad);
+    svg.appendChild(svgEl('line', { x1: CX, y1: CY, x2: handX, y2: handY, stroke: '#1A1A1A', 'stroke-width': 2.5, 'stroke-linecap': 'round' }));
+
+    // Center dot
+    svg.appendChild(svgEl('circle', { cx: CX, cy: CY, r: 7, fill: '#E53E3E' }));
+    svg.appendChild(svgEl('circle', { cx: CX, cy: CY, r: 3, fill: '#F5F5F7' }));
+  }
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function updateDisplay() {
+    const m = Math.floor(timeLeft / 60);
+    const s = timeLeft % 60;
+    document.getElementById('mins-display').textContent = pad(m);
+    document.getElementById('secs-display').textContent = pad(s);
+    const colon = document.getElementById('colon');
+    colon.className = running ? 'blink' : '';
+    const td = document.getElementById('time-display');
+    td.className = done ? 'done' : '';
+    const startBtn = document.getElementById('btn-start');
+    startBtn.textContent = running ? '일시정지' : '시작';
+    startBtn.className = running ? 'btn-start paused' : 'btn-start';
+    const dialWrap = document.getElementById('dial-wrap');
+    dialWrap.className = running ? 'running' : '';
+    buildDial();
+    updatePresets();
+  }
+
+  function setTimer(mins) {
+    const secs = Math.max(1, Math.min(MAX_MINS, mins)) * 60;
+    clearInterval(intervalId); intervalId = null;
+    running = false; done = false;
+    totalSecs = secs; timeLeft = secs;
+    document.getElementById('min-input').value = Math.max(1, Math.min(MAX_MINS, mins));
+    document.getElementById('done-overlay').style.display = 'none';
+    updateDisplay();
+  }
+
+  function handleReset() {
+    clearInterval(intervalId); intervalId = null;
+    running = false; done = false;
+    timeLeft = totalSecs;
+    document.getElementById('done-overlay').style.display = 'none';
+    updateDisplay();
+  }
+
+  function startStop() {
+    if (done) { done = false; }
+    running = !running;
+    if (running) {
+      intervalId = setInterval(() => {
+        timeLeft--;
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          clearInterval(intervalId); intervalId = null;
+          running = false; done = true;
+          beep();
+          const overlay = document.getElementById('done-overlay');
+          overlay.style.display = 'flex';
+          const circle = overlay.querySelector('.done-circle');
+          circle.style.animation = 'none';
+          void circle.offsetWidth;
+          circle.style.animation = 'doneFlash 0.6s ease forwards';
+        }
+        updateDisplay();
+      }, 1000);
+    } else {
+      clearInterval(intervalId); intervalId = null;
+    }
+    updateDisplay();
+  }
+
+  // Presets
+  function updatePresets() {
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      const p = parseInt(btn.dataset.mins);
+      btn.className = (totalSecs === p * 60 && !done) ? 'preset-btn active' : 'preset-btn';
+    });
+  }
+
+  function buildPresets() {
+    const wrap = document.getElementById('presets');
+    PRESETS.forEach(p => {
+      const btn = document.createElement('button');
+      btn.className = 'preset-btn';
+      btn.dataset.mins = p;
+      btn.textContent = p;
+      btn.addEventListener('click', () => setTimer(p));
+      wrap.appendChild(btn);
+    });
+  }
+
+  // Drag dial
+  function getAngle(e) {
+    const rect = document.getElementById('dial-wrap').getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    let angle = Math.atan2(clientY - cy, clientX - cx) * 180 / Math.PI + 90;
+    if (angle < 0) angle += 360;
+    return angle;
+  }
+
+  document.getElementById('dial-wrap').addEventListener('mousedown', e => {
+    if (running) return;
+    e.preventDefault(); dragging = true;
+    const mins = Math.round((getAngle(e) / 360) * MAX_MINS);
+    setTimer(mins || 1);
+  });
+  document.getElementById('dial-wrap').addEventListener('touchstart', e => {
+    if (running) return;
+    e.preventDefault(); dragging = true;
+    const mins = Math.round((getAngle(e) / 360) * MAX_MINS);
+    setTimer(mins || 1);
+  }, { passive: false });
+
+  window.addEventListener('mousemove', e => {
+    if (!dragging || running) return;
+    const mins = Math.round((getAngle(e) / 360) * MAX_MINS);
+    setTimer(mins || 1);
+  });
+  window.addEventListener('touchmove', e => {
+    if (!dragging || running) return;
+    e.preventDefault();
+    const mins = Math.round((getAngle(e) / 360) * MAX_MINS);
+    setTimer(mins || 1);
+  }, { passive: false });
+  window.addEventListener('mouseup', () => dragging = false);
+  window.addEventListener('touchend', () => dragging = false);
+
+  // Controls
+  document.getElementById('btn-start').addEventListener('click', startStop);
+  document.getElementById('btn-reset').addEventListener('click', handleReset);
+  document.getElementById('min-input').addEventListener('change', e => setTimer(Number(e.target.value)));
+  document.getElementById('min-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') setTimer(Number(e.target.value));
+  });
+
+  // Init
+  buildPresets();
+  updateDisplay();
+</script>
+</body>
+</html>
